@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sugarscape Lab — prices, inequality &amp; behavioral niches from nothing</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2330; --line: #2d3646;
+    --text: #e6edf3; --dim: #8b98a9; --accent: #58a6ff;
+    --sugar: #4ade80; --spice: #fb923c;
+    --c-striver: #f59e0b; --c-guardian: #a78bfa; --c-connector: #38bdf8;
+    --c-explorer: #34d399; --c-adapter: #94a3b8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  body { padding: 18px clamp(10px, 3vw, 28px) 40px; max-width: 1280px; margin: 0 auto; }
+  header h1 { font-size: clamp(19px, 2.6vw, 26px); font-weight: 700; letter-spacing: .2px; }
+  header p.sub { color: var(--dim); font-size: 13.5px; margin-top: 4px; max-width: 72ch; }
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; }
+  .presets button { background: var(--panel2); color: var(--text); border: 1px solid var(--line);
+    border-radius: 8px; padding: 7px 12px; font-size: 13px; cursor: pointer; }
+  .presets button:hover { border-color: var(--accent); }
+  .presets button.active { background: #1f3a5f; border-color: var(--accent); }
+  .layout { display: grid; grid-template-columns: minmax(320px, 520px) minmax(280px, 1fr);
+    gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px; }
+  .canvas-wrap { position: relative; width: 100%; }
+  canvas#world { width: 100%; display: block; border-radius: 8px; background: #000; }
+  #dead-overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+    background: rgba(13,17,23,.82); border-radius: 8px; text-align: center; padding: 20px;
+    font-size: 15px; color: #ffb4b4; flex-direction: column; gap: 10px; }
+  #dead-overlay small { color: var(--dim); }
+  .transport { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; align-items: center; }
+  .btn { background: #1f3a5f; color: #fff; border: 1px solid var(--accent); border-radius: 8px;
+    padding: 8px 16px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  .btn.secondary { background: var(--panel2); border-color: var(--line); color: var(--text); font-weight: 500; }
+  .btn:hover { filter: brightness(1.15); }
+  .transport label { font-size: 12.5px; color: var(--dim); display: flex; gap: 6px; align-items: center; }
+  .params { margin-top: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  @media (max-width: 480px) { .params { grid-template-columns: 1fr; } }
+  .param label { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--dim);
+    margin-bottom: 3px; }
+  .param label output { color: var(--text); font-variant-numeric: tabular-nums; }
+  .param input[type=range] { width: 100%; accent-color: var(--accent); }
+  .toggles { display: flex; flex-wrap: wrap; gap: 10px 16px; margin-top: 12px; }
+  .toggles label { font-size: 13px; display: flex; gap: 6px; align-items: center; cursor: pointer;
+    color: var(--text); }
+  .toggles input { accent-color: var(--accent); width: 15px; height: 15px; }
+  .apply-note { margin-top: 10px; font-size: 11.5px; color: var(--dim); }
+  .viewrow { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .viewrow button { background: var(--panel2); border: 1px solid var(--line); color: var(--dim);
+    border-radius: 7px; padding: 4px 10px; font-size: 12px; cursor: pointer; }
+  .viewrow button.active { color: var(--text); border-color: var(--accent); }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .stat { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px;
+    padding: 9px 10px; }
+  .stat .k { font-size: 11px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
+  .stat .v { font-size: 17px; font-weight: 650; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .stat .v small { font-size: 11px; color: var(--dim); font-weight: 400; }
+  .legend { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12.5px; }
+  .legend span { display: inline-flex; align-items: center; gap: 6px; color: var(--dim); }
+  .legend i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  details.info { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; background: var(--panel2); }
+  details.info summary { cursor: pointer; font-size: 13.5px; font-weight: 600; }
+  details.info .body { margin-top: 10px; font-size: 12.8px; color: var(--dim); line-height: 1.55; }
+  details.info table { border-collapse: collapse; margin-top: 8px; width: 100%; }
+  details.info td, details.info th { border: 1px solid var(--line); padding: 5px 8px; font-size: 12.3px;
+    text-align: left; }
+  details.info th { color: var(--text); font-weight: 600; }
+  .charts { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-top: 4px; }
+  @media (max-width: 1100px) { .charts { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 560px)  { .charts { grid-template-columns: 1fr; } }
+  .chart-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+  .chart-card h4 { font-size: 12px; color: var(--dim); font-weight: 600; margin: 8px 4px 2px;
+    text-transform: uppercase; letter-spacing: .5px; }
+  .chart-card canvas { width: 100%; display: block; }
+  footer { margin-top: 22px; color: var(--dim); font-size: 12px; line-height: 1.6; max-width: 90ch; }
+  .seedrow { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .seedrow input { width: 74px; background: var(--panel2); border: 1px solid var(--line);
+    color: var(--text); border-radius: 7px; padding: 6px 8px; font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Sugarscape Lab</h1>
+  <p class="sub">Epstein–Axtell artificial society, grown in your browser: two resource landscapes, agents
+  with metabolism &amp; vision, bilateral bargaining — and, layer by layer, personalities (BIS/BAS + Big Five),
+  imitation, and inheritance. Watch prices, wealth inequality and behavioral niches emerge from nothing.</p>
+</header>
+
+<div class="presets" id="presets">
+  <button data-preset="malthus">0 · One-good world (no trade)</button>
+  <button data-preset="classic" class="active">1 · + Spice &amp; trade</button>
+  <button data-preset="personalities">2 · + Personalities</button>
+  <button data-preset="imitation">3 · + Imitation</button>
+  <button data-preset="full">4 · Full society (+ inheritance)</button>
+</div>
+
+<div class="layout">
+  <section>
+    <div class="card">
+      <div class="canvas-wrap">
+        <canvas id="world"></canvas>
+        <div id="dead-overlay">
+          <div>The society collapsed at tick <span id="dead-tick">—</span>.</div>
+          <small>Nobody survived. Try a gentler world (more regrowth, less metabolism) — or press Reset and reseed.</small>
+          <button class="btn" onclick="resetSim()">Reset</button>
+        </div>
+      </div>
+      <div class="transport">
+        <button class="btn" id="playBtn" onclick="togglePlay()">▶ Play</button>
+        <button class="btn secondary" onclick="stepOnce()">Step</button>
+        <button class="btn secondary" onclick="resetSim()">Reset</button>
+        <label>speed <input type="range" id="speed" min="1" max="10" value="3" style="width:90px"></label>
+        <div class="seedrow">
+          <label style="font-size:12.5px;color:var(--dim)">seed</label>
+          <input type="number" id="seed" value="11">
+          <button class="btn secondary" style="padding:6px 10px" onclick="reseed()" title="random seed">🎲</button>
+        </div>
+      </div>
+      <div class="viewrow" id="viewrow">
+        <button data-view="goods" class="active">Landscape</button>
+        <button data-view="archetype">Archetypes</button>
+        <button data-view="wealth">Wealth</button>
+      </div>
+      <div class="params">
+        <div class="param"><label>Initial population <output id="popOut">500</output></label>
+          <input type="range" id="pop" min="50" max="900" step="10" value="500"></div>
+        <div class="param"><label>Regrowth / tick <output id="regrowOut">0.35</output></label>
+          <input type="range" id="regrow" min="0.05" max="1.5" step="0.05" value="0.35"></div>
+        <div class="param"><label>Metabolism × <output id="metabOut">1.0</output></label>
+          <input type="range" id="metab" min="0.5" max="2" step="0.1" value="1.0"></div>
+        <div class="param"><label>Max vision <output id="visionOut">4</output></label>
+          <input type="range" id="vision" min="1" max="6" step="1" value="4"></div>
+        <div class="param"><label>Imitation rate <output id="imitOut">0</output></label>
+          <input type="range" id="imit" min="0" max="0.5" step="0.05" value="0"></div>
+      </div>
+      <div class="toggles">
+        <label><input type="checkbox" id="spice" checked> two goods (spice)</label>
+        <label><input type="checkbox" id="trade" checked> trade</label>
+        <label><input type="checkbox" id="pers"> personalities</label>
+        <label><input type="checkbox" id="repro"> reproduction + inheritance</label>
+      </div>
+      <div class="apply-note">Sliders &amp; toggles apply on Reset (except speed &amp; imitation rate, which are live).
+      Random seed changes results — a single run proves nothing; rerun several.</div>
+    </div>
+  </section>
+
+  <aside class="card">
+    <div class="stats" id="stats"></div>
+    <div class="legend" id="legend"></div>
+    <details class="info" open>
+      <summary>What exactly are you watching?</summary>
+      <div class="body">
+        <b>World.</b> A 50×50 lattice. Green ridges grow sugar, orange ridges grow spice; stock regrows
+        toward capacity each tick. Agents metabolize <i>both</i> goods every tick and die if either goes
+        below zero. Each tick: move (E&amp;A welfare rule — you're pulled toward the good you lack),
+        harvest, eat, trade, maybe imitate, maybe reproduce.
+        <table>
+          <tr><th>Layer</th><th>Mechanism</th></tr>
+          <tr><td>Trade</td><td>Agents compare marginal rates of substitution; if they differ, the
+            sugar-rich buys spice at a bargained price inside the mutual-gain window. That price is
+            <b>not programmed</b> — it's what you see converging in the price chart.</td></tr>
+          <tr><td>O · openness</td><td>probability 0.15·O of moving to a random site in vision (exploration).</td></tr>
+          <tr><td>C · conscientiousness</td><td>discipline: effective metabolism ×(1−0.25·C).</td></tr>
+          <tr><td>E · extraversion</td><td>social radius for trade &amp; imitation partners: max(1, round(3E)).</td></tr>
+          <tr><td>A · agreeableness</td><td>concedes 0.2+0.6·avg(A) of the bargaining surplus to the other side.</td></tr>
+          <tr><td>N · neuroticism ≈ BIS</td><td>hoard buffer 4·N: never trades below it; the saver's brake.</td></tr>
+          <tr><td>BAS · drive</td><td>moves first each tick — claims scarce cells before others.</td></tr>
+          <tr><td>Imitation</td><td>with prob = rate, copy the valuation w of the richest neighbor within
+            social radius (success-biased copying). Fads &amp; cascades in the valuation μ±σ readout.</td></tr>
+          <tr><td>Reproduction</td><td>age ≥ 20 &amp; wealth ≥ 60 &amp; 5%/tick: a child is endowed with 20+20
+            taken from the parent, inheriting mutated traits. Inequality compounds across generations.</td></tr>
+        </table>
+        The personality→mechanism mapping is a <b>constructed choice</b>, not a law of nature. The point of
+        the lab is to show the machinery is enough to generate niches — which mapping survives your data is
+        an empirical question. (Designer's curse: sweep before you believe.)
+      </div>
+    </details>
+  </aside>
+
+  <section class="charts">
+    <div class="chart-card"><canvas id="giniChart" height="150"></canvas><h4>Wealth Gini</h4></div>
+    <div class="chart-card"><canvas id="priceChart" height="150"></canvas><h4>Price — sugar per spice</h4></div>
+    <div class="chart-card"><canvas id="lorenzChart" height="150"></canvas><h4>Lorenz curve (live)</h4></div>
+    <div class="chart-card"><canvas id="typeChart" height="150"></canvas><h4>Population by archetype</h4></div>
+  </section>
+</div>
+
+<footer>
+  Sugarscape after Epstein &amp; Axtell, <i>Growing Artificial Societies</i> (1996), with a BIS/BAS + Big Five
+  decision layer, success-biased imitation, and reproduction with inheritance. All computation and data are
+  local to this page — nothing is sent anywhere. Python twin of this engine: <code>scripts/sugarscape.py</code>.
+</footer>
+
+<script>
+/*__ENGINE__*/
+</script>
+<script>
+/* ============ UI layer (DOM only; engine above is pure) ============ */
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const G = GRID; // from engine
+
+  const TYPE_COLORS = {
+    Striver: '#f59e0b', Guardian: '#a78bfa', Connector: '#38bdf8',
+    Explorer: '#34d399', Adapter: '#94a3b8', Neutral: '#e6edf3',
+  };
+
+  const PRESETS = {
+    malthus:       { spice: false, trade: false, pers: false, imit: 0,    repro: false },
+    classic:       { spice: true,  trade: true,  pers: false, imit: 0,    repro: false },
+    personalities: { spice: true,  trade: true,  pers: true,  imit: 0,    repro: false },
+    imitation:     { spice: true,  trade: true,  pers: true,  imit: 0.15, repro: false },
+    full:          { spice: true,  trade: true,  pers: true,  imit: 0.15, repro: true },
+  };
+
+  let sim = null, running = false, raf = null, view = 'goods', currentPreset = 'classic';
+  let hist = null;
+
+  function freshHist() {
+    return { t: [], gini: [], price: [], pop: [], trades: [], types: {} };
+  }
+
+  function params() {
+    return {
+      seed: parseInt($('seed').value, 10) || 11,
+      pop: +$('pop').value, regrow: +$('regrow').value, metab: +$('metab').value,
+      visionMax: +$('vision').value, trade: $('trade').checked && $('spice').checked,
+      spice: $('spice').checked, personality: $('pers').checked,
+      imitation: +$('imit').value, reproduction: $('repro').checked, popCap: 1500,
+    };
+  }
+
+  /* ---- canvases with device-pixel-ratio handling ---- */
+  function setupCanvas(c) {
+    const rect = c.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const w = Math.max(50, Math.floor(rect.width * dpr));
+    const h = (c.id === 'world') ? w : Math.floor((+c.getAttribute('height') || 150) * dpr);
+    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const ctx = c.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+  }
+
+  /* ---- world rendering ---- */
+  let worldCtx = null, off = document.createElement('canvas'), offCtx = null;
+  off.width = G; off.height = G;
+
+  function drawWorld() {
+    const c = $('world');
+    if (!worldCtx) worldCtx = setupCanvas(c);
+    const ctx = worldCtx, cssW = c.width / (window.devicePixelRatio || 1);
+    const cell = cssW / G;
+
+    // landscape to offscreen 50x50
+    const img = offCtx.createImageData(G, G);
+    const dim = (view !== 'goods');
+    for (let i = 0; i < G * G; i++) {
+      const sCap = sim.sugarCap[i], xCap = sim.spiceCap[i];
+      const s = sim.sugar[i] / Math.max(sCap, 1), x = sim.spice[i] / Math.max(xCap, 1);
+      let r, g, b;
+      if (sim.spiceOn) {
+        // green for sugar, orange for spice, dark where empty
+        r = (0.35 * x + 0.06 * s + 0.02) * 255;
+        g = (0.85 * s + 0.55 * x + 0.03) * 255;
+        b = (0.25 * x + 0.06 * s + 0.05) * 255;
+      } else {
+        r = (0.06 * s + 0.02) * 255; g = (0.85 * s + 0.03) * 255; b = (0.15 * s + 0.05) * 255;
+      }
+      if (dim) { const v = (s + x) * 0.5; r = (0.10 + 0.22 * v) * 255; g = (0.12 + 0.25 * v) * 255; b = (0.16 + 0.30 * v) * 255; }
+      const o = i * 4;
+      img.data[o] = r; img.data[o + 1] = g; img.data[o + 2] = b; img.data[o + 3] = 255;
+    }
+    offCtx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, cssW, cssW);
+    ctx.drawImage(off, 0, 0, cssW, cssW);
+
+    // wealth quantiles for wealth view
+    let ranks = null;
+    if (view === 'wealth' && sim.agents.size) {
+      ranks = new Map();
+      const sorted = Array.from(sim.agents.values()).sort((p, q) => sim.wealth(p) - sim.wealth(q));
+      sorted.forEach((a, idx) => ranks.set(a.aid, idx / Math.max(1, sorted.length - 1)));
+    }
+
+    const r = cell * 0.34;
+    for (const a of sim.agents.values()) {
+      ctx.beginPath();
+      const cx = (a.x + 0.5) * cell, cy = (a.y + 0.5) * cell;
+      ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+      if (view === 'goods') {
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+        ctx.lineWidth = 1;
+        ctx.fill(); ctx.stroke();
+      } else if (view === 'archetype') {
+        ctx.fillStyle = TYPE_COLORS[a.archetype] || '#fff';
+        ctx.fill();
+      } else {
+        const q = ranks.get(a.aid);        // 0=poorest, 1=richest: blue -> yellow -> red
+        const cr = Math.round(40 + 215 * q), cg = Math.round(120 + 60 * (1 - Math.abs(q - 0.5) * 2)), cb = Math.round(240 - 220 * q);
+        ctx.fillStyle = `rgb(${cr},${cg > 255 ? 255 : cg},${cb < 0 ? 0 : cb})`;
+        ctx.fill();
+      }
+    }
+  }
+
+  /* ---- generic line plot ---- */
+  function plot(canvas, seriesList, opts) {
+    const ctx = setupCanvas(canvas);
+    const W = canvas.width / (window.devicePixelRatio || 1);
+    const H = canvas.height / (window.devicePixelRatio || 1);
+    const pad = { l: 34, r: 8, t: 8, b: 16 };
+    ctx.clearRect(0, 0, W, H);
+    let ymin = opts.ymin, ymax = opts.ymax;
+    if (ymin === undefined || ymax === undefined) {
+      ymin = Infinity; ymax = -Infinity;
+      for (const s of seriesList) for (const v of s.pts)
+        if (v !== null && isFinite(v)) { if (v < ymin) ymin = v; if (v > ymax) ymax = v; }
+      if (!isFinite(ymin)) { ymin = 0; ymax = 1; }
+      const padY = (ymax - ymin) * 0.08 || 0.1;
+      ymin -= padY; ymax += padY;
+    }
+    const xs = seriesList[0] && seriesList[0].pts.length ? seriesList[0].pts.length : 1;
+    const X = (i) => pad.l + (W - pad.l - pad.r) * (xs === 1 ? 1 : i / (xs - 1));
+    const Y = (v) => pad.t + (H - pad.t - pad.b) * (1 - (v - ymin) / (ymax - ymin || 1));
+    // grid
+    ctx.strokeStyle = '#2d3646'; ctx.lineWidth = 1; ctx.font = '10px sans-serif'; ctx.fillStyle = '#8b98a9';
+    for (let g = 0; g <= 3; g++) {
+      const v = ymin + (ymax - ymin) * g / 3, y = Y(v);
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(W - pad.r, y); ctx.stroke();
+      ctx.fillText(fmtAxis(v), 4, y + 3);
+    }
+    for (const s of seriesList) {
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.width || 1.6;
+      if (s.dash) ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      let started = false;
+      for (let i = 0; i < s.pts.length; i++) {
+        const v = s.pts[i];
+        if (v === null || !isFinite(v)) { started = false; continue; }
+        const x = X(i), y = Y(v);
+        if (!started) { ctx.moveTo(x, y); started = true; } else ctx.lineTo(x, y);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+      if (s.dot && s.pts.length) {
+        const lastv = s.pts[s.pts.length - 1];
+        if (lastv !== null && isFinite(lastv)) {
+          ctx.beginPath(); ctx.arc(X(s.pts.length - 1), Y(lastv), 2.6, 0, 2 * Math.PI);
+          ctx.fillStyle = s.color; ctx.fill();
+        }
+      }
+    }
+    if (opts.hline !== undefined) {
+      ctx.strokeStyle = '#8b98a9'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(pad.l, Y(opts.hline)); ctx.lineTo(W - pad.r, Y(opts.hline)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+  function fmtAxis(v) {
+    const a = Math.abs(v);
+    if (a >= 1000) return (v / 1000).toFixed(1) + 'k';
+    if (a >= 10) return v.toFixed(0);
+    return v.toFixed(2);
+  }
+
+  function drawLorenz() {
+    const canvas = $('lorenzChart');
+    const ctx = setupCanvas(canvas);
+    const W = canvas.width / (window.devicePixelRatio || 1);
+    const H = canvas.height / (window.devicePixelRatio || 1);
+    ctx.clearRect(0, 0, W, H);
+    const pad = { l: 34, r: 8, t: 8, b: 16 };
+    ctx.strokeStyle = '#2d3646'; ctx.fillStyle = '#8b98a9'; ctx.font = '10px sans-serif'; ctx.lineWidth = 1;
+    // axes 0..1 both
+    const X = (v) => pad.l + (W - pad.l - pad.r) * v;
+    const Y = (v) => pad.t + (H - pad.t - pad.b) * (1 - v);
+    ctx.strokeRect(pad.l, pad.t, W - pad.l - pad.r, H - pad.t - pad.b);
+    ctx.fillText('0', 22, H - 14); ctx.fillText('100%', 4, pad.t + 8);
+    ctx.setLineDash([4, 3]); ctx.strokeStyle = '#4a5568';
+    ctx.beginPath(); ctx.moveTo(X(0), Y(0)); ctx.lineTo(X(1), Y(1)); ctx.stroke();
+    ctx.setLineDash([]);
+    if (sim.agents.size === 0) return;
+    const pts = sim.lorenz(64);
+    ctx.strokeStyle = '#58a6ff'; ctx.lineWidth = 2;
+    ctx.beginPath();
+    pts.forEach(([px, py], i) => { const x = X(px), y = Y(py); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+    // fill between
+    ctx.lineTo(X(1), Y(0)); ctx.lineTo(X(0), Y(0)); ctx.closePath();
+    ctx.fillStyle = 'rgba(88,166,255,0.12)'; ctx.fill();
+    ctx.fillStyle = '#e6edf3'; ctx.font = '600 11px sans-serif';
+    const g = currentStats ? currentStats.gini : 0;
+    ctx.fillText('Gini ' + g.toFixed(3), pad.l + 6, pad.t + 14);
+  }
+
+  function drawCharts() {
+    plot($('giniChart'), [{ pts: hist.gini, color: '#58a6ff', dot: true }],
+      { hline: 0, ymin: 0, ymax: Math.max(0.45, ...hist.gini.slice(-200)) * 1.15 });
+    plot($('priceChart'), [{ pts: hist.price, color: '#fb923c', dot: true },
+                           { pts: hist.price.map(() => 1), color: '#4a5568', width: 1, dash: true }],
+      { hline: 1, ymin: 0,
+        ymax: Math.max(2, ...hist.price.filter(v => v !== null && isFinite(v)).slice(-200), 1) * 1.1 });
+    drawLorenz();
+    const names = sim.personality ? Object.keys(TYPE_COLORS).filter(k => k !== 'Neutral') : ['Neutral'];
+    const series = names.map(k => ({ pts: hist.types[k] || [], color: TYPE_COLORS[k], width: 1.4 }));
+    plot($('typeChart'), series, { ymin: 0 });
+  }
+
+  /* ---- stats ---- */
+  let currentStats = null;
+  const STAT_DEFS = [
+    ['tick', s => s.t], ['population', s => s.pop],
+    ['gini', s => s.gini.toFixed(3)],
+    ['price p̄', s => sim.spiceOn ? s.pBar.toFixed(3) : '—'],
+    ['trades / tick', s => s.trades],
+    ['mean wealth', s => Math.round(s.meanWealth)],
+    ['births', s => s.births], ['deaths', s => s.deaths],
+    ['valuation μ±σ', s => (sim.spiceOn && isFinite(s.wMean))
+        ? s.wMean.toFixed(2) + '±' + s.wSd.toFixed(2) : '—'],
+  ];
+  function updateStats(s) {
+    currentStats = s;
+    const box = $('stats');
+    box.innerHTML = STAT_DEFS.map(([k, f]) =>
+      `<div class="stat"><div class="k">${k}</div><div class="v">${f(s)}</div></div>`).join('');
+    updateLegend();
+  }
+  function updateLegend() {
+    const el = $('legend');
+    if (view === 'archetype' || (view === 'goods' && sim.personality)) {
+      el.innerHTML = Object.keys(TYPE_COLORS)
+        .filter(k => k !== 'Neutral')
+        .map(k => `<span><i style="background:${TYPE_COLORS[k]}"></i>${k}</span>`).join('');
+    } else if (view === 'wealth') {
+      el.innerHTML = '<span><i style="background:#2878f0"></i>poorest</span>' +
+        '<span><i style="background:#f0d028"></i>median</span>' +
+        '<span><i style="background:#f05030"></i>richest</span>';
+    } else {
+      el.innerHTML = `<span><i style="background:var(--sugar)"></i>sugar</span>
+        <span><i style="background:var(--spice)"></i>spice</span>
+        <span><i style="background:#fff"></i>agent</span>`;
+    }
+  }
+
+  /* ---- history ---- */
+  function record(s) {
+    hist.t.push(s.t);
+    hist.gini.push(s.gini);
+    hist.price.push(sim.spiceOn ? s.price : null);
+    hist.pop.push(s.pop);
+    hist.trades.push(s.trades);
+    const names = Object.keys(TYPE_COLORS);
+    for (const k of names) {
+      if (!hist.types[k]) hist.types[k] = [];
+      hist.types[k].push((s.byType[k] && s.byType[k].n) || 0);
+    }
+    if (hist.t.length > 720) {
+      for (const key of ['gini', 'price', 'pop', 'trades', 't'])
+        hist[key] = hist[key].filter((_, i) => i % 2 === 0);
+      for (const k of names) hist.types[k] = hist.types[k].filter((_, i) => i % 2 === 0);
+    }
+  }
+
+  /* ---- control flow ---- */
+  function resetSim() {
+    stop();
+    sim = new Sim(params());
+    hist = freshHist();
+    offCtx = off.getContext('2d');
+    const s = sim.sample();
+    record(s);
+    worldCtx = null;
+    drawWorld(); updateStats(s); drawCharts();
+    $('dead-overlay').style.display = 'none';
+  }
+  function togglePlay() { running ? stop() : start(); }
+  function start() {
+    if (sim.agents.size === 0) return;
+    running = true;
+    $('playBtn').textContent = '❚❚ Pause';
+    raf = requestAnimationFrame(frame);
+  }
+  function stop() {
+    running = false;
+    if (raf) cancelAnimationFrame(raf);
+    $('playBtn').textContent = '▶ Play';
+  }
+  function stepOnce() { stop(); doTicks(1); }
+  function doTicks(n) {
+    for (let i = 0; i < n; i++) {
+      if (sim.agents.size === 0) { collapse(); return; }
+      sim.imitation = +$('imit').value;   // live control
+      sim.tick();
+      record(sim.sample());
+    }
+    drawWorld(); updateStats(sim.sample()); drawCharts();
+    if (sim.agents.size === 0) collapse();
+  }
+  function collapse() {
+    stop();
+    $('dead-tick').textContent = sim.t;
+    $('dead-overlay').style.display = 'flex';
+  }
+  function frame() {
+    if (!running) return;
+    doTicks(+$('speed').value);
+    if (running) raf = requestAnimationFrame(frame);
+  }
+  function reseed() {
+    $('seed').value = Math.floor(Math.random() * 100000);
+    resetSim();
+  }
+
+  /* ---- wiring ---- */
+  ['pop', 'regrow', 'metab', 'vision', 'imit'].forEach(id => {
+    $(id).addEventListener('input', () => { $(id + 'Out').textContent = $(id).value; });
+  });
+  $('presets').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-preset]');
+    if (!b) return;
+    currentPreset = b.dataset.preset;
+    [...$('presets').children].forEach(x => x.classList.toggle('active', x === b));
+    const p = PRESETS[currentPreset];
+    $('spice').checked = p.spice; $('trade').checked = p.trade;
+    $('pers').checked = p.pers; $('repro').checked = p.repro;
+    $('imit').value = p.imit; $('imitOut').textContent = p.imit;
+    resetSim();
+  });
+  $('viewrow').addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-view]');
+    if (!b) return;
+    view = b.dataset.view;
+    [...$('viewrow').children].forEach(x => x.classList.toggle('active', x === b));
+    drawWorld(); updateLegend();
+  });
+  $('spice').addEventListener('change', () => {
+    if (!$('spice').checked) $('trade').checked = false;   // no spice -> no trade
+  });
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { worldCtx = null; drawWorld(); drawCharts(); }, 150);
+  });
+
+  // expose the few handlers used by inline onclick
+  window.resetSim = resetSim; window.togglePlay = togglePlay; window.stepOnce = stepOnce;
+  window.reseed = reseed;
+
+  resetSim();
+})();
+</script>
+</body>
+</html>
