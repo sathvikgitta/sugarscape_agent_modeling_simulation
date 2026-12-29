@@ -338,7 +338,7 @@ class Sim {
       let best = null, bestW = -1;
       const wa = a.sugar + a.spice * this.pBar;
       const x0 = Math.max(0, a.x - r), x1 = Math.min(GRID - 1, a.x + r);
-      const y0 = Math.max(0, a.y - r), y1 = Math.min(GRID - 1, y + r);
+      const y0 = Math.max(0, a.y - r), y1 = Math.min(GRID - 1, a.y + r);
       for (let nx = x0; nx <= x1; nx++) {
         for (let ny = y0; ny <= y1; ny++) {
           const pid = this.occ[nx + ny * GRID];
