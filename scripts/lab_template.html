@@ -82,6 +82,27 @@
   .seedrow { display: flex; align-items: center; gap: 6px; margin-left: auto; }
   .seedrow input { width: 74px; background: var(--panel2); border: 1px solid var(--line);
     color: var(--text); border-radius: 7px; padding: 6px 8px; font-size: 13px; }
+
+  /* ── motion & affordance (MOTION module in the UI script) ── */
+  #veil { position: absolute; inset: 0; background: #0d1117; border-radius: 8px;
+    opacity: 0; visibility: hidden; pointer-events: none; }
+  .btn, .presets button, .viewrow button {
+    transition: border-color .18s ease, background .18s ease, filter .18s ease, transform .12s ease; }
+  .btn:active, .presets button:active, .viewrow button:active { transform: scale(0.96); }
+  .btn.glow { border-color: #f59e0b; box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.22); }
+  .stat { transition: border-color .2s ease; }
+  .stat:hover { border-color: #3b4d63; }
+  .dirty-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px;
+    color: #ffb86b; background: rgba(245, 158, 11, 0.08); border: 1px solid rgba(245, 158, 11, 0.35);
+    border-radius: 999px; padding: 4px 10px; opacity: 0; transform: translateY(4px);
+    transition: opacity .25s ease, transform .25s ease; pointer-events: none; }
+  .dirty-pill.on { opacity: 1; transform: none; }
+  details.info[open] .body { animation: bodyIn .28s ease; }
+  @keyframes bodyIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+  :where(button, input, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: .01ms !important; animation-duration: .01ms !important; }
+  }
 </style>
 </head>
 <body>
@@ -105,22 +126,24 @@
     <div class="card">
       <div class="canvas-wrap">
         <canvas id="world"></canvas>
+        <div id="veil"></div>
         <div id="dead-overlay">
           <div>The society collapsed at tick <span id="dead-tick">—</span>.</div>
           <small>Nobody survived. Try a gentler world (more regrowth, less metabolism) — or press Reset and reseed.</small>
-          <button class="btn" onclick="resetSim()">Reset</button>
+          <button class="btn" onclick="resetSim(this)">Reset</button>
         </div>
       </div>
       <div class="transport">
-        <button class="btn" id="playBtn" onclick="togglePlay()">▶ Play</button>
-        <button class="btn secondary" onclick="stepOnce()">Step</button>
-        <button class="btn secondary" onclick="resetSim()">Reset</button>
+        <button class="btn" id="playBtn" onclick="togglePlay(this)">▶ Play</button>
+        <button class="btn secondary" id="stepBtn" onclick="stepOnce(this)">Step</button>
+        <button class="btn secondary" id="resetBtn" onclick="resetSim(this)">Reset</button>
         <label>speed <input type="range" id="speed" min="1" max="10" value="3" style="width:90px"></label>
         <div class="seedrow">
           <label style="font-size:12.5px;color:var(--dim)">seed</label>
           <input type="number" id="seed" value="11">
-          <button class="btn secondary" style="padding:6px 10px" onclick="reseed()" title="random seed">🎲</button>
+          <button class="btn secondary" style="padding:6px 10px" id="reseedBtn" onclick="reseed(this)" title="random seed">🎲</button>
         </div>
+        <span class="dirty-pill" id="dirty-pill">↻ changes apply on Reset</span>
       </div>
       <div class="viewrow" id="viewrow">
         <button data-view="goods" class="active">Landscape</button>
@@ -194,9 +217,13 @@
 <footer>
   Sugarscape after Epstein &amp; Axtell, <i>Growing Artificial Societies</i> (1996), with a BIS/BAS + Big Five
   decision layer, success-biased imitation, and reproduction with inheritance. All computation and data are
-  local to this page — nothing is sent anywhere. Python twin of this engine: <code>scripts/sugarscape.py</code>.
+  local to this page — nothing is sent anywhere (motion uses an inlined copy of GSAP, so it still works
+  offline). Python twin of this engine: <code>scripts/sugarscape.py</code>.
 </footer>
 
+<script>
+/*__GSAP__*/
+</script>
 <script>
 /*__ENGINE__*/
 </script>
@@ -218,6 +245,74 @@
     imitation:     { spice: true,  trade: true,  pers: true,  imit: 0.15, repro: false },
     full:          { spice: true,  trade: true,  pers: true,  imit: 0.15, repro: true },
   };
+
+  /* ============ Motion layer — GSAP, degrading gracefully ============
+   * Motion tokens: fast .16s / med .32s / slow .5s, power2.out — one
+   * consistent language for every transition (consistency). Animates only
+   * transform/opacity (compositor-friendly; the sim loop keeps its frame
+   * budget), only on discrete events, never per tick. Skipped entirely
+   * under prefers-reduced-motion; the page stays fully usable without GSAP. */
+  const MOTION = (function () {
+    const reduced = window.matchMedia
+      && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ok = (typeof gsap !== 'undefined') && !reduced;
+    const D = { fast: 0.16, med: 0.32, slow: 0.5 };
+    const OUT = 'power2.out';
+
+    function pulse(el, s) {           // tactile confirmation of a press
+      if (!ok || !el) return;
+      gsap.fromTo(el, { scale: s || 0.94 },
+        { scale: 1, duration: D.med, ease: OUT, overwrite: 'auto', clearProps: 'scale' });
+    }
+    function staggerStats() {         // re-anchors attention on the numbers
+      if (!ok) return;
+      gsap.fromTo('#stats .stat', { y: 10, autoAlpha: 0.4 },
+        { y: 0, autoAlpha: 1, duration: D.med, ease: OUT, stagger: 0.03,
+          overwrite: 'auto', clearProps: 'all' });
+    }
+    let veilTl = null;
+    function veil(mid) {              // crossfade the world behind a veil
+      const v = $('veil');
+      if (!ok || !v) { mid(); return; }
+      if (veilTl) veilTl.kill();
+      veilTl = gsap.timeline()
+        .to(v, { autoAlpha: 1, duration: D.fast, ease: 'power1.in' })
+        .add(mid)
+        .to(v, { autoAlpha: 0, duration: D.slow, ease: 'power1.out' });
+    }
+    let deadTl = null;
+    function deadShow() {
+      const o = $('dead-overlay');
+      if (!ok) { o.style.display = 'flex'; return; }
+      o.style.display = 'flex';
+      if (deadTl) deadTl.kill();
+      deadTl = gsap.timeline()
+        .fromTo(o, { autoAlpha: 0 }, { autoAlpha: 1, duration: D.slow, ease: OUT })
+        .fromTo(o.children, { y: 12, autoAlpha: 0 },
+          { y: 0, autoAlpha: 1, duration: D.slow, ease: OUT, stagger: 0.07 }, 0.08);
+    }
+    function deadHide() {
+      const o = $('dead-overlay');
+      if (getComputedStyle(o).display === 'none') return;
+      if (!ok) { o.style.display = 'none'; return; }
+      if (deadTl) deadTl.kill();
+      gsap.to(o, { autoAlpha: 0, duration: D.fast, ease: 'power1.in',
+        onComplete: () => {
+          o.style.display = 'none';
+          gsap.set(o, { clearProps: 'opacity,visibility' });
+        } });
+    }
+    function entrance() {            // one-time load cascade
+      if (!ok) return;
+      gsap.timeline({ defaults: { ease: OUT, clearProps: 'all' } })
+        .from('header', { y: 14, autoAlpha: 0, duration: 0.4 })
+        .from('.presets button', { y: 8, autoAlpha: 0, duration: 0.3, stagger: 0.04 }, '-=0.22')
+        .from('.layout > section > .card, .layout > aside.card',
+              { y: 18, autoAlpha: 0, duration: 0.45, stagger: 0.09 }, '-=0.18')
+        .from('.chart-card', { y: 12, autoAlpha: 0, duration: 0.35, stagger: 0.05 }, '-=0.28');
+    }
+    return { ok, reduced, pulse, staggerStats, veil, deadShow, deadHide, entrance };
+  })();
 
   let sim = null, running = false, raf = null, view = 'goods', currentPreset = 'classic';
   let hist = null;
@@ -470,7 +565,9 @@
   }
 
   /* ---- control flow ---- */
-  function resetSim() {
+  let booted = false;
+  function resetSim(btn) {
+    if (btn) MOTION.pulse(btn);
     stop();
     sim = new Sim(params());
     hist = freshHist();
@@ -479,9 +576,12 @@
     record(s);
     worldCtx = null;
     drawWorld(); updateStats(s); drawCharts();
-    $('dead-overlay').style.display = 'none';
+    MOTION.deadHide();
+    setDirty(false);
+    if (booted) MOTION.staggerStats();
+    booted = true;
   }
-  function togglePlay() { running ? stop() : start(); }
+  function togglePlay(btn) { if (btn) MOTION.pulse(btn); running ? stop() : start(); }
   function start() {
     if (sim.agents.size === 0) return;
     running = true;
@@ -493,7 +593,7 @@
     if (raf) cancelAnimationFrame(raf);
     $('playBtn').textContent = '▶ Play';
   }
-  function stepOnce() { stop(); doTicks(1); }
+  function stepOnce(btn) { if (btn) MOTION.pulse(btn); stop(); doTicks(1); }
   function doTicks(n) {
     for (let i = 0; i < n; i++) {
       if (sim.agents.size === 0) { collapse(); return; }
@@ -507,39 +607,58 @@
   function collapse() {
     stop();
     $('dead-tick').textContent = sim.t;
-    $('dead-overlay').style.display = 'flex';
+    MOTION.deadShow();
   }
   function frame() {
     if (!running) return;
     doTicks(+$('speed').value);
     if (running) raf = requestAnimationFrame(frame);
   }
-  function reseed() {
+  function reseed(btn) {
+    if (btn) MOTION.pulse(btn);
     $('seed').value = Math.floor(Math.random() * 100000);
     resetSim();
   }
 
   /* ---- wiring ---- */
-  ['pop', 'regrow', 'metab', 'vision', 'imit'].forEach(id => {
-    $(id).addEventListener('input', () => { $(id + 'Out').textContent = $(id).value; });
+  function setDirty(d) {              // world-shaping changes need a Reset
+    $('dirty-pill').classList.toggle('on', d);
+    $('resetBtn').classList.toggle('glow', d);
+  }
+  ['pop', 'regrow', 'metab', 'vision'].forEach(id => {
+    $(id).addEventListener('input', () => {
+      $(id + 'Out').textContent = $(id).value;
+      setDirty(true);                 // takes effect on Reset
+    });
+  });
+  $('imit').addEventListener('input', () => { $('imitOut').textContent = $('imit').value; });  // live
+  $('seed').addEventListener('change', () => setDirty(true));
+  ['spice', 'trade', 'pers', 'repro'].forEach(id => {
+    $(id).addEventListener('change', () => setDirty(true));
   });
   $('presets').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-preset]');
     if (!b) return;
     currentPreset = b.dataset.preset;
-    [...$('presets').children].forEach(x => x.classList.toggle('active', x === b));
-    const p = PRESETS[currentPreset];
-    $('spice').checked = p.spice; $('trade').checked = p.trade;
-    $('pers').checked = p.pers; $('repro').checked = p.repro;
-    $('imit').value = p.imit; $('imitOut').textContent = p.imit;
-    resetSim();
+    MOTION.pulse(b, 0.96);
+    MOTION.veil(() => {
+      [...$('presets').children].forEach(x => x.classList.toggle('active', x === b));
+      const p = PRESETS[currentPreset];
+      $('spice').checked = p.spice; $('trade').checked = p.trade;
+      $('pers').checked = p.pers; $('repro').checked = p.repro;
+      $('imit').value = p.imit; $('imitOut').textContent = p.imit;
+      resetSim();
+    });
   });
   $('viewrow').addEventListener('click', (e) => {
     const b = e.target.closest('button[data-view]');
     if (!b) return;
-    view = b.dataset.view;
-    [...$('viewrow').children].forEach(x => x.classList.toggle('active', x === b));
-    drawWorld(); updateLegend();
+    MOTION.pulse(b, 0.96);
+    MOTION.veil(() => {
+      view = b.dataset.view;
+      [...$('viewrow').children].forEach(x => x.classList.toggle('active', x === b));
+      drawWorld(); updateLegend();
+    });
   });
   $('spice').addEventListener('change', () => {
     if (!$('spice').checked) $('trade').checked = false;   // no spice -> no trade
@@ -555,6 +674,7 @@
   window.reseed = reseed;
 
   resetSim();
+  MOTION.entrance();
 })();
 </script>
 </body>

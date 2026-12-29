@@ -11,7 +11,7 @@ below are from the corrected engines.
 
 | Artifact | What it is |
 |---|---|
-| **`sugarscape_lab.html`** | Self-contained interactive lab (open in any browser). Presets layer the society up step by step. |
+| **`sugarscape_lab.html`** | Self-contained interactive lab (open in any browser). Presets layer the society up step by step. The repo copy is a prebuilt snapshot — `build_lab.py` assembles the latest (template + engine.js + inlined GSAP motion). |
 | **`scripts/sugarscape.py`** | Python research twin: batch runs, sweeps, and the next model layers. |
 | `scripts/engine.js` | Browser twin of the same rules; the lab embeds it. |
 | figures (fig1–fig5) | Evidence figures for the results below — regenerate with `make_figures.py` (see "Reproducing everything"); every run is seeded, so they reproduce exactly. |
@@ -114,8 +114,12 @@ python3 parity.py --emit ../results/parity_python.json  # Python matrix (~5 min)
 python3 parity.py --compare ../results/parity_python.json ../results/parity_node.json
 python3 sugarscape.py --outdir ../results --sweep    # full battery + sweep
 python3 make_figures.py                # regenerates the 5 figures
-python3 build_lab.py                   # rebuilds sugarscape_lab.html
+python3 build_lab.py                   # rebuilds lab (inlines GSAP from scripts/vendor/ + engine.js)
 ```
+
+First build? `build_lab.py` needs GSAP once:
+`curl -fsSL https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js -o scripts/vendor/gsap.min.js`
+(GSAP is not committed; the lab inlines it so the shipped HTML still works offline.)
 
 ## How to use the lab
 
